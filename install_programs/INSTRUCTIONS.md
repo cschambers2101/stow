@@ -171,14 +171,32 @@ Two warnings during the run are **expected and harmless**:
 
 ---
 
+## Windows Subsystem for Linux (WSL)
+
+For a terminal-only WSL Ubuntu session (CLI tools, dotfiles, Node, Yazi, tmux,
+and Oakford CA — without Dank/Dux Material Shell, window managers, GUI apps, or
+hardware services):
+
+```bash
+bash <(wget -qO- https://raw.githubusercontent.com/cschambers2101/stow/main/install_programs/install_wsl.sh)
+```
+
+Re-running `bash ~/.dotfiles/install_programs/install_wsl.sh` converges on
+`origin/main`, updates the CLI packages listed in
+`wsl_programs_to_install.txt`, and restows only the terminal dotfiles.
+
+---
+
 ## Where things are
 
 | What | Where |
 |------|-------|
-| Live package list | `niri_programs_to_install.txt` — **edit this one** |
+| Live package list (desktop) | `niri_programs_to_install.txt` — **edit this one** |
+| WSL terminal package list | `wsl_programs_to_install.txt` |
 | Main installer | `ubuntu_26.04_niri_install.sh` |
 | Shared library (constants, logging, apt, CA, Node, yt-dlp, Claude) | `lib/` — every installer sources `lib/common.sh`; the Oakford pin, the S6C key and every URL live there once |
 | Entry point, install **and** update | `install.sh` — phase A is standalone on purpose, it runs before the clone exists; `bootstrap.sh`, `tidy-old.sh` and `update.sh` are permanent shims to it |
+| WSL terminal entry point, install **and** update | `install_wsl.sh` — standalone Phase A + terminal-only Phase B |
 | Unattended install | `autoinstall/` |
 | Post-install checks | `verify-install.sh` |
 | Suspend/resume fixes (rtw89 wifi, rclone mount) | `setup-suspend.sh` — run by the installer; re-run after `setup_rclone_for_google_drive.sh` |
