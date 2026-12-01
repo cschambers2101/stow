@@ -12,6 +12,7 @@
 ^/test
 ^/\.gitattributes
 ^/AGENTS\.md
+^/CHANGELOG\.md
 ^/VERSION
 ^/deploy
 ^/docs
