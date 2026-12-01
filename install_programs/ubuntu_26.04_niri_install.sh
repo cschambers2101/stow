@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Ubuntu 26.04 niri / DankMaterialShell student laptop build.
-# Usage: ubuntu_26.04_niri_install.sh [--list] [--only IDS] [--skip IDS] [--from ID] [--update] [--dry-run]
-# Env:   TARGET_HOSTNAME  PAPERCUT_SERVER  PAPERCUT_STRICT_SSL  S6C_PSK  S6C_PERSONAL  ALLOW_NO_WIFI  S6C_WM
-# Rationale for every step: projects/linux-device-build-2026/notes/installer-rationale.md (private workspace).
-
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$HERE/lib/common.sh"
@@ -40,19 +35,6 @@ SECTIONS=(
     "16:s16_papercut:PaperCut printing"
 )
 
-# Sections --update does NOT run, audited 19 Sep 2026. Everything else is safe to
-# repeat unattended on a machine already in service.
-#
-#   5  Dank / niri stack  -- upgrades DMS under a live session; the 6 Sep 1.6
-#                            upgrade needed a shell and greeter restart afterwards,
-#                            so this stays a deliberate `--only 5`.
-#   9  Networking         -- runs `netplan apply`, which drops the link and is
-#                            fatal over SSH, and wants S6C_PSK.
-#   10 Dotfiles           -- install.sh owns this path on an update: it has the
-#                            settings.json preserve/restore and the migrations
-#                            that this section does not.
-#   13 Identity           -- prompts for a hostname at a tty.
-#   16 PaperCut           -- prompts for a server URL at a tty, and is site work.
 UPDATE_SKIP="5,9,10,13,16"
 
 SECURE_BOOT=unknown
@@ -65,10 +47,15 @@ OTHER_NET=no
 GIT_IDENTITY_SET=yes
 S6C_PSK="${S6C_PSK-$S6C_PSK_DEFAULT}"
 
-
 in_list() { case ",$2," in *",$1,"*) return 0 ;; esac; return 1; }
 
-usage() { sed -n '2,5p' "$0"; }
+usage() {
+    cat <<'EOF'
+Ubuntu 26.04 niri / DankMaterialShell student laptop build.
+Usage: ubuntu_26.04_niri_install.sh [--list] [--only IDS] [--skip IDS] [--from ID] [--update] [--dry-run]
+Env:   TARGET_HOSTNAME  PAPERCUT_SERVER  PAPERCUT_STRICT_SSL  S6C_PSK  S6C_PERSONAL  ALLOW_NO_WIFI  S6C_WM
+EOF
+}
 
 list_sections() {
     local s id
@@ -100,7 +87,6 @@ done
 if [ "$UPDATE" = yes ]; then
     SKIP="${SKIP:+$SKIP,}$UPDATE_SKIP"
 fi
-
 
 secure_boot_action_block() {
     echo ""
@@ -201,7 +187,6 @@ preflight_network() {
     fi
 }
 
-
 s00_clock() {
     sudo timedatectl set-ntp true
     if have_cmd chronyd && [ -d /etc/chrony ]; then
@@ -209,8 +194,6 @@ s00_clock() {
         write_root_file /etc/chrony/conf.d/50-s6c-authselectmode.conf <<'CONF'
 authselectmode ignore
 CONF
-        # Ubuntu's NTS pools carry 'prefer', so they win whenever TCP 4460 is
-        # open; these plain pools and the DC below are the fallback.
         log "Adding plain-NTP fallback sources (NTS needs TCP 4460, which some networks filter)..."
         write_root_file /etc/chrony/sources.d/50-s6c-plain-ntp.sources <<'CONF'
 pool 0.pool.ntp.org iburst maxsources 2
@@ -673,10 +656,6 @@ s10_dotfiles() {
     hypr_setup_generated
     hypr_reload_if_running
 
-    # settings.json is untracked (DMS owns it and rewrites it - see .gitignore).
-    # Merge the S6C fleet keys in, adding only what is missing so a value the
-    # user has already changed survives. Must run before the greeter sync below,
-    # which reads this file.
     log "Seeding S6C DankMaterialShell settings..."
     seed_dms_settings "$HERE/dms-settings.s6c.json" \
         "$HOME/.config/DankMaterialShell/settings.json" \
@@ -867,11 +846,6 @@ EOF
 }
 
 s15_git_identity() {
-    # Key first, then decide the protocol. The old order did the opposite --
-    # it rewrote origin to HTTPS and only then generated the key -- so a fresh
-    # machine could never reach an SSH remote: bootstrap.sh ran before any key
-    # existed and picked HTTPS, and nothing afterwards ever re-tested or
-    # promoted it.
     if [ ! -f "$HOME/.ssh/id_ed25519" ]; then
         log "Generating a per-machine SSH key..."
         mkdir -p "$HOME/.ssh"
@@ -879,22 +853,12 @@ s15_git_identity() {
         ssh-keygen -t ed25519 -N "" -C "$(id -un)@$(hostname)" -f "$HOME/.ssh/id_ed25519" >/dev/null
     fi
 
-    # Prefer SSH whenever the key actually authenticates. The old rewrite to
-    # HTTPS was justified as "so pushes use this student's own credentials",
-    # which confused whose credentials with which transport: the per-machine
-    # key generated just above IS this user's own credential, so SSH satisfies
-    # that rule and leaves push working, which HTTPS did not.
-    #
-    # Nothing interactive happens here on purpose. No 'gh auth login': the
-    # autoinstall route is unattended and a browser or device-code flow would
-    # hang the build with no output.
     if github_ssh_works; then
         log "GitHub SSH key authenticates - using the SSH remote."
         set_origin_protocol ssh "$DOTFILES_DIR" || warn "could not set origin to SSH."
     else
         log "No GitHub-registered SSH key - using the HTTPS remote (clone works, push needs credentials)."
         set_origin_protocol https "$DOTFILES_DIR" || warn "could not set origin to HTTPS."
-        # Only wires up an ALREADY-authorised gh. Never authenticates anything.
         if have_cmd gh && gh auth status -h github.com >/dev/null 2>&1; then
             if gh auth setup-git -h github.com >/dev/null 2>&1; then
                 log "   gh is authorised - set as the git credential helper, so HTTPS push works."
@@ -948,7 +912,6 @@ CONF
     rm -rf "$tmp"
 }
 
-
 print_summary() {
     if [ -n "$ONLY" ] || [ -n "$FROM" ] || [ "$UPDATE" = yes ]; then
         echo ""
@@ -989,7 +952,6 @@ print_summary() {
         secure_boot_action_block
     fi
 }
-
 
 main() {
     if [ "$DRYRUN" = yes ]; then

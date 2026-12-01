@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Chromebook Penguin VM (Debian / Crostini) student setup.
-# Usage: bash chromebook_setup.sh
-
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$HERE/lib/common.sh"

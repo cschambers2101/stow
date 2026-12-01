@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
-# Post-install verification for the niri build. Exits 1 if anything FAILED.
-# Usage: bash ~/.dotfiles/install_programs/verify-install.sh
-
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S6C_NO_STRICT=1
 # shellcheck source=lib/common.sh
 . "$HERE/lib/common.sh"
 
 PASS=0; FAIL=0; SKIP=0
-
 
 pass() { printf "  %sPASS%s  %-32s %s\n" "$C_G" "$C_0" "$1" "$2"; PASS=$((PASS+1)); }
 fail() { printf "  %sFAIL%s  %-32s %s\n" "$C_R" "$C_0" "$1" "$2"; FAIL=$((FAIL+1)); }
@@ -57,9 +53,6 @@ echo "Post-install verification — $(hostname) — $(date '+%Y-%m-%d %H:%M')"
 echo
 
 echo "--- build ---"
-# Without a stamp there is no way to tell whether a machine is on the current
-# build. That absence is why 18WessexUbuntu sat 7 commits behind unnoticed until
-# 19 Sep 2026, with a verify that passed throughout.
 STAMP="$HOME/.local/state/s6c/build"
 if [ ! -f "$STAMP" ]; then
     fail "build stamp present" "no $STAMP - run install.sh to record what this machine is on"
@@ -234,9 +227,6 @@ if [ -f "$SETTINGS" ]; then
         "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("greeterWallpaperPath",""))' "$SETTINGS" 2>/dev/null)"
 else skip "greeter wallpaper set" "no settings.json"; fi
 
-# settings.json is deliberately untracked: DMS owns it and rewrites it, so
-# tracking it guaranteed a permanent spurious diff. The fleet keys live in the
-# seed and are merged in by s10. These three checks guard that arrangement.
 ok "S6C settings seed present" test -f "$HERE/dms-settings.s6c.json"
 if [ -d "$DOTFILES_DIR/.git" ]; then
     if git -C "$DOTFILES_DIR" ls-files --error-unmatch \
@@ -244,8 +234,6 @@ if [ -d "$DOTFILES_DIR/.git" ]; then
         fail "settings.json untracked" "still tracked - it will churn on every DMS save"
     else pass "settings.json untracked" ""; fi
     ok "DMS config dir is a stow symlink" test -L "$HOME/.config/DankMaterialShell"
-    # If the key works, origin must be SSH. Catches a regression to the old
-    # unconditional rewrite, which left machines unable to push.
     ORIGIN="$(git -C "$DOTFILES_DIR" remote get-url origin 2>/dev/null || true)"
     case "$ORIGIN" in
         *github.com*)

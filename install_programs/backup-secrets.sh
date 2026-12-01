@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Back up / restore the things that are not in git (ssh, gpg, rclone, keyrings, wifi profiles).
-# Usage: backup-secrets.sh backup [outfile.tar.gz.gpg] | restore <infile.tar.gz.gpg>
-
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$HERE/lib/common.sh"

@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-# S6C WSL terminal setup: one entry point for a fresh WSL distro and updates.
-#
-#   bash <(wget -qO- https://raw.githubusercontent.com/cschambers2101/stow/main/install_programs/install_wsl.sh)
-#   bash ~/.dotfiles/install_programs/install_wsl.sh
-#
-# Installs only the terminal/CLI tools and dotfiles relevant to a WSL session,
-# omitting Dank/Dux Material Shell, window managers, GUI apps and hardware setup.
-#
-# Usage: install_wsl.sh [--strict] [--no-pull] [--help]
-#
-# Phase A below is deliberately standalone -- no lib/common.sh -- because it has
-# to run before the repo exists. It ends by re-execing the repo's own copy, so
-# Phase B always runs the newest code.
-
 set -u
 
 REPO_HTTPS="${S6C_REPO_HTTPS:-https://github.com/cschambers2101/stow.git}"
@@ -24,6 +10,17 @@ TS="$(date -u +%Y%m%dT%H%M%SZ)"
 PRESERVE_DIR="$STATE_DIR/preserved/$TS"
 PRESERVED_COUNT=0
 
+usage() {
+    cat <<'EOF'
+S6C WSL terminal setup: one entry point for a fresh WSL distro and updates.
+
+  bash <(wget -qO- https://raw.githubusercontent.com/cschambers2101/stow/main/install_programs/install_wsl.sh)
+  bash ~/.dotfiles/install_programs/install_wsl.sh
+
+Usage: install_wsl.sh [--strict] [--no-pull] [--help]
+EOF
+}
+
 STRICT=no
 PULL=yes
 ARGS=("$@")
@@ -31,13 +28,12 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --strict)   STRICT=yes ;;
         --no-pull)  PULL=no ;;
-        --help|-h)  sed -n '2,12p' "$0"; exit 0 ;;
+        --help|-h)  usage; exit 0 ;;
         *)          echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
 done
 
-# --- Phase A: standalone -------------------------------------------------------
 if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
     a_say()  { printf '   %s\n' "$*"; }
     a_head() { printf '\n== %s ==\n' "$*"; }
@@ -45,7 +41,6 @@ if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
 
     [ "$(id -u)" -eq 0 ] && a_die "run this as your normal user, not root."
 
-    # Keep this list in step with `require_cmds git stow` in Phase B.
     bootstrap_missing=""
     for c in git stow; do
         command -v "$c" >/dev/null 2>&1 || bootstrap_missing="$bootstrap_missing $c"
@@ -53,7 +48,7 @@ if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
     if [ -n "$bootstrap_missing" ]; then
         a_head "Installing bootstrap prerequisites:$bootstrap_missing"
         sudo apt-get update || a_say "apt update reported an error - continuing."
-        # shellcheck disable=SC2086 # deliberate word splitting: a space-separated list
+        # shellcheck disable=SC2086
         sudo apt-get install -y $bootstrap_missing \
             || a_die "could not install:$bootstrap_missing"
     fi
@@ -69,7 +64,6 @@ if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
     fi
 
     keep() {
-        # Copy a repo-relative path into the preserve directory, mirroring its path.
         local rel="$1" src="$DOTFILES_DIR/$1"
         [ -e "$src" ] || return 0
         mkdir -p "$PRESERVE_DIR/$(dirname "$rel")"
@@ -145,7 +139,6 @@ if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
              bash "$NEXT" "${ARGS[@]}"
 fi
 
-# --- Phase B: in-repo ----------------------------------------------------------
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$HERE/lib/common.sh"
@@ -161,7 +154,6 @@ PRESERVED_COUNT="${S6C_PRESERVED_COUNT:-0}"
 TS="${S6C_TS:-$TS}"
 GIT_IDENTITY_SET=yes
 
-# Desktop, compositor and GUI assets excluded when stowing into a WSL terminal home.
 WSL_STOW_IGNORES=(
     '--ignore=\.config/(niri|hypr|DankMaterialShell|danksearch|alacritty|dunst|rofi|xfce4)$'
     '--ignore=\.local/share/(backgrounds|fonts|rofi|s6c|xfce4)$'
@@ -182,7 +174,6 @@ wsl_apt_setup() {
 }
 
 wsl_oakford_ca() {
-    # Must run before any third-party HTTPS download (GitHub CLI, Yazi, nvm, yt-dlp, Claude Code).
     install_oakford_ca
 }
 
@@ -237,8 +228,6 @@ wsl_dotfiles() {
     done < <(find "$DOTFILES_DIR" -maxdepth 1 -type f -name '.*' -printf '%f\n')
 
     section "Restowing (WSL terminal subset)"
-    # Pre-create target subdirectories so GNU Stow does not fold .config or .local
-    # into a single directory symlink, which would bypass the --ignore exclusions.
     mkdir -p "$HOME/.config" "$HOME/.local/bin" "$HOME/.local/share"
     conflicts="$( (cd "$DOTFILES_DIR" && stow -t "$HOME" "${WSL_STOW_IGNORES[@]}" -n -R .) 2>&1 \
         | grep -v 'in simulation mode' || true )"

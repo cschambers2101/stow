@@ -22,8 +22,6 @@ rclone_remote_configured() {
     printf '%s\n' "$remotes" | grep -qx "$RCLONE_REMOTE:"
 }
 
-# 1.74+ refuses unauthenticated rc calls; a socket in the 0700 runtime dir keeps --rc-no-auth
-# private and out of reach of browsers. 1.60 has no socket support, so it keeps the TCP port.
 rclone_rc_uses_socket() {
     local v; v="$(rclone_installed_version)"
     [ -n "$v" ] && dpkg --compare-versions "$v" ge "$RCLONE_RC_SOCKET_MIN"
@@ -48,22 +46,18 @@ rclone_rc_client_flags() {
 rclone_unit_text() {
     local pre=""
     if rclone_rc_uses_socket; then
-        pre="# rclone leaves its socket behind when a start fails (DNS not up at login or resume),
-# and every retry then fails to bind it.
-ExecStartPre=/bin/rm -f %t/rclone-rc.sock
+        pre="ExecStartPre=/bin/rm -f %t/rclone-rc.sock
 "
     fi
     cat <<UNIT
 [Unit]
 Description=Rclone Google Drive Mount
 After=network-online.target
-# Separate units so a failed warm-up never takes the mount down.
 Wants=rclone-warm.service rclone-rewarm.timer
 
 [Service]
 Type=simple
-${pre}# Long dir cache is safe because --poll-interval pulls Drive changes every minute.
-ExecStart=/usr/bin/rclone mount $RCLONE_REMOTE: $RCLONE_MOUNT_DIR $RCLONE_MOUNT_FLAGS $(rclone_rc_serve_flags)
+${pre}ExecStart=/usr/bin/rclone mount $RCLONE_REMOTE: $RCLONE_MOUNT_DIR $RCLONE_MOUNT_FLAGS $(rclone_rc_serve_flags)
 ExecStop=/usr/bin/fusermount -uz $RCLONE_MOUNT_DIR
 Restart=on-failure
 RestartSec=10
@@ -73,7 +67,6 @@ WantedBy=default.target
 UNIT
 }
 
-# Listings are cached only once something walks them; warm them when the mount starts.
 rclone_warm_unit_text() {
     local rc; rc="$(rclone_rc_client_flags)"
     cat <<UNIT
@@ -84,10 +77,7 @@ PartOf=rclone-mount.service
 
 [Service]
 Type=oneshot
-# The rc server answers before the VFS exists, so wait for the VFS itself.
 ExecStartPre=/bin/sh -c 'for i in \$\$(seq 60); do /usr/bin/rclone rc $rc vfs/list 2>/dev/null | grep -q $RCLONE_REMOTE && exit 0; sleep 1; done; exit 1'
-# Synchronous: an _async root refresh reports success but leaves the cache cold on 1.60.
-# The workspace goes first so it is warm soonest, then the rest of the Drive.
 ExecStart=/usr/bin/rclone rc $rc vfs/refresh dir=$RCLONE_WARM_DIR recursive=true
 ExecStart=/usr/bin/rclone rc $rc vfs/refresh recursive=true
 TimeoutStartSec=30min
@@ -136,8 +126,6 @@ rclone_install_pinned() {
     return 0
 }
 
-# Drive change polling drops the listing of every folder it reports as changed, and a busy
-# workspace goes partly cold again within hours, so re-warm it on a timer.
 rclone_rewarm_unit_text() {
     local rc; rc="$(rclone_rc_client_flags)"
     cat <<UNIT
@@ -160,7 +148,6 @@ Description=Re-warm the rclone directory cache ($RCLONE_REWARM_CALENDAR)
 PartOf=rclone-mount.service
 
 [Timer]
-# Wall-clock, because OnActiveSec restarted with every mount restart and daemon-reload.
 OnCalendar=$RCLONE_REWARM_CALENDAR
 AccuracySec=1min
 UNIT

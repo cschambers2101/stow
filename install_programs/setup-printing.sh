@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# setup-printing: build the CUPS queues for a Xerox AltaLink finisher + PaperCut. Site values come from
-# ~/.config/s6c-printing.conf (see --sample). Usage: bash setup-printing.sh [--packages] [--ppd] [--queues] [--verify] [--all]
-
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$HERE/lib/common.sh"
@@ -37,7 +34,6 @@ wait_for_ppd() {
 
 sample() {
 cat <<'EOF'
-# ~/.config/s6c-printing.conf  - keep OUT of git
 PRINTER_IP=10.0.0.10
 PAPERCUT_IP=10.0.0.20
 PAPERCUT_USER=jsmith
@@ -46,7 +42,6 @@ TRAY_A3_SEF=Tray2
 TRAY_A4_SEF=Tray3
 EOF
 }
-
 
 lp_admin() {
     if id -nG 2>/dev/null | tr ' ' '\n' | grep -qx lpadmin; then
@@ -188,7 +183,14 @@ do_verify() {
   echo "folds and staples in the wrong page order."
 }
 
-[ $# -gt 0 ] || { sed -n '2,3p' "$0"; exit 0; }
+usage() {
+  cat <<'EOF'
+setup-printing: build the CUPS queues for a Xerox AltaLink finisher + PaperCut. Site values come from
+~/.config/s6c-printing.conf (see --sample). Usage: bash setup-printing.sh [--packages] [--ppd] [--queues] [--verify] [--all]
+EOF
+}
+
+[ $# -gt 0 ] || { usage; exit 0; }
 for a in "$@"; do
   case "$a" in
     --sample)  sample;;
@@ -197,7 +199,7 @@ for a in "$@"; do
     --queues)  do_queues;;
     --verify)  do_verify;;
     --all)     do_packages; do_ppd; do_queues; do_verify;;
-    -h|--help) sed -n '2,3p' "$0";;
+    -h|--help) usage;;
     *) die "unknown option: $a";;
   esac
 done

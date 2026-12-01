@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Mount the S6C Google Drive with rclone as a user systemd service. Same as: install.sh --drive
-# Usage: bash setup_rclone_for_google_drive.sh
-
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$HERE/lib/common.sh"

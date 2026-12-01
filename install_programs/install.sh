@@ -1,33 +1,4 @@
 #!/usr/bin/env bash
-# S6C Ubuntu 26.04 build: the one entry point, for a new machine and an existing one.
-#
-#   bash <(wget -qO- https://raw.githubusercontent.com/cschambers2101/stow/main/install_programs/install.sh)
-#   bash ~/.dotfiles/install_programs/install.sh
-#
-# Both forms do the same thing. The script works out what the machine needs:
-# clone and full install, or converge on the latest build and update.
-#
-# Usage: install.sh [--strict] [--no-pull] [--greeter] [--no-reboot] [--drive] [--wm niri|hyprland] [--help]
-#
-# Both compositors, niri and Hyprland, are installed on every machine and both
-# appear at the login screen; the greeter remembers whichever was used last.
-# --wm only sets the default session, seeded into the greeter once, and is
-# remembered in ~/.local/state/s6c/wm; without it the machine keeps what it has
-# (niri by default). niri is never removed, because the greeter runs on it.
-#
-# --drive runs the interactive Google Drive (rclone) setup for a staff machine.
-# Without it, a machine that already has the gdrive_s6c remote gets its mount
-# unit converged on every run; a machine without one is left alone.
-#
-# On an existing machine it also runs the installer's update-safe sections, so a
-# new package, driver or service reaches the machine. `ubuntu_26.04_niri_install.sh
-# --list` marks the sections that stay install-only, with the reason.
-#
-# Phase A below is deliberately standalone -- no lib/common.sh -- because it has
-# to run before the repo exists. It ends by re-execing the repo's own copy, so
-# the rest always runs the newest code. Plan and reasoning:
-# projects/linux-device-build-2026/notes/install-update-script-plan-2026-09-19.md
-
 set -u
 
 REPO_HTTPS="${S6C_REPO_HTTPS:-https://github.com/cschambers2101/stow.git}"
@@ -40,6 +11,17 @@ PRESERVE_DIR="$STATE_DIR/preserved/$TS"
 PRESERVED_COUNT=0
 DMS_REL=".config/DankMaterialShell/settings.json"
 DMS_PRESERVED=""
+
+usage() {
+    cat <<'EOF'
+S6C Ubuntu 26.04 build: the one entry point, for a new machine and an existing one.
+
+  bash <(wget -qO- https://raw.githubusercontent.com/cschambers2101/stow/main/install_programs/install.sh)
+  bash ~/.dotfiles/install_programs/install.sh
+
+Usage: install.sh [--strict] [--no-pull] [--greeter] [--no-reboot] [--drive] [--wm niri|hyprland] [--help]
+EOF
+}
 
 STRICT=no
 PULL=yes
@@ -57,7 +39,7 @@ while [ $# -gt 0 ]; do
         --drive)    DRIVE=yes ;;
         --wm)       WM_ARG="${2:-}"; [ -n "$WM_ARG" ] || { echo "--wm needs niri or hyprland" >&2; exit 2; }; shift ;;
         --wm=*)     WM_ARG="${1#--wm=}" ;;
-        --help|-h)  sed -n '2,18p' "$0"; exit 0 ;;
+        --help|-h)  usage; exit 0 ;;
         *)          echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -68,7 +50,6 @@ case "$WM_ARG" in
 esac
 [ -n "$WM_ARG" ] && export S6C_WM="$WM_ARG"
 
-# --- Phase A: standalone -------------------------------------------------------
 if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
     a_say()  { printf '   %s\n' "$*"; }
     a_head() { printf '\n== %s ==\n' "$*"; }
@@ -76,21 +57,14 @@ if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
 
     [ "$(id -u)" -eq 0 ] && a_die "run this as your normal user, not root."
 
-    # Keep this list in step with `require_cmds git stow` in Phase B. Bootstrapping
-    # git alone was the 21 Sep 2026 student failure: stow is in the package list and
-    # the installer does install it, but the Phase B assertion aborts the run long
-    # before the installer is reached, so that step could never run.
     bootstrap_missing=""
     for c in git stow; do
         command -v "$c" >/dev/null 2>&1 || bootstrap_missing="$bootstrap_missing $c"
     done
     if [ -n "$bootstrap_missing" ]; then
         a_head "Installing bootstrap prerequisites:$bootstrap_missing"
-        # Only when something is missing: the build sections call apt_update
-        # themselves, and a stale index fails the install below on a machine
-        # that has not updated in months.
         sudo apt-get update || a_say "apt update reported an error - continuing."
-        # shellcheck disable=SC2086 # deliberate word splitting: a space-separated list
+        # shellcheck disable=SC2086
         sudo apt-get install -y $bootstrap_missing \
             || a_die "could not install:$bootstrap_missing"
     fi
@@ -106,7 +80,6 @@ if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
     fi
 
     keep() {
-        # Copy a repo-relative path into the preserve directory, mirroring its path.
         local rel="$1" src="$DOTFILES_DIR/$1"
         [ -e "$src" ] || return 0
         mkdir -p "$PRESERVE_DIR/$(dirname "$rel")"
@@ -129,7 +102,6 @@ if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
         a_head "Bringing $DOTFILES_DIR to the latest build"
         git -C "$DOTFILES_DIR" remote set-url origin "$REPO_URL" 2>/dev/null || true
 
-        # A --depth 1 clone cannot answer ahead/behind, and older machines have one.
         if [ "$(git -C "$DOTFILES_DIR" rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then
             a_say "shallow clone - fetching full history so state can be read"
             git -C "$DOTFILES_DIR" fetch --unshallow --quiet origin 2>/dev/null || true
@@ -137,8 +109,6 @@ if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
         git -C "$DOTFILES_DIR" fetch --quiet --prune origin \
             || a_die "cannot reach GitHub. Check the network and re-run."
 
-        # settings.json is preserved and RESTORED (Phase B); everything else is
-        # preserved and discarded, because the repo version wins.
         if git -C "$DOTFILES_DIR" ls-files --error-unmatch "$DMS_REL" >/dev/null 2>&1 \
                 && [ -f "$DOTFILES_DIR/$DMS_REL" ]; then
             mkdir -p "$PRESERVE_DIR/$(dirname "$DMS_REL")"
@@ -156,18 +126,12 @@ if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
             while IFS= read -r rel; do
                 [ -n "$rel" ] || continue
                 [ "$rel" = "$DMS_REL" ] && continue
-                # Build scripts are ours, never the user's. The pre-19-Sep
-                # self-update stages install_programs/ before handing over, so
-                # without this every migrating machine "preserves" six of our own
-                # files and warns the student about changes they never made.
                 case "$rel" in install_programs/*) continue ;; esac
                 keep "$rel"
             done < <(git -C "$DOTFILES_DIR" diff --name-only HEAD)
             [ "$PRESERVED_COUNT" -gt 0 ] && a_say "set aside $PRESERVED_COUNT locally-changed file(s)"
         fi
 
-        # An untracked file sitting where an incoming commit adds one blocks the
-        # update. Move those, and only those, out of the way.
         while IFS= read -r rel; do
             [ -n "$rel" ] || continue
             if [ -e "$DOTFILES_DIR/$rel" ] &&
@@ -185,7 +149,6 @@ if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
             a_say "$ahead local commit(s) kept on branch s6c-local-$TS"
         fi
 
-        # One primitive for every case: behind, dirty, ahead or diverged.
         git -C "$DOTFILES_DIR" reset --hard --quiet origin/main \
             || a_die "could not converge on origin/main."
         a_say "now at $(git -C "$DOTFILES_DIR" log --oneline -1)"
@@ -202,7 +165,6 @@ if [ -z "${S6C_INSTALL_PHASE_B:-}" ]; then
              bash "$NEXT" "${ARGS[@]}"
 fi
 
-# --- Phase B: in-repo ----------------------------------------------------------
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$HERE/lib/common.sh"
@@ -228,11 +190,6 @@ if [ -n "$WM_ARG" ]; then
 fi
 log "compositor for this machine: $S6C_WM${WM_SWITCH:+ (switch requested)}"
 
-# The stamp is the primary signal, but it only started existing on 19 Sep 2026 --
-# so every machine already in the fleet lacks one. Treating those as fresh would
-# re-run the whole installer on a working desktop, including the sections that are
-# not safe to repeat. Fall back to asking whether this machine is already stowed
-# from THIS checkout, and backfill the stamp if so.
 if [ -f "$STAMP" ]; then
     MODE=update
 elif [ -L "$HOME/.config/niri" ] \
@@ -253,10 +210,6 @@ if [ "$MODE" = install ]; then
     "$INSTALLER" || die "the installer did not finish - fix the errors above and re-run."
     CHANGED=yes
 else
-    # The update-safe sections: packages, drivers, repos, services. Section 10 is
-    # deliberately not among them -- the dotfiles path below owns that on an update,
-    # because it carries the settings.json preserve/restore and the migrations that
-    # section 10 does not. `--list` marks what --update leaves out, and why.
     section "Build sections"
     INSTALLER="$HERE/ubuntu_26.04_niri_install.sh"
     if [ ! -f "$INSTALLER" ]; then
@@ -311,8 +264,6 @@ hypr_reload_if_running
 log "Hyprland generated files present"
 
 section "DankMaterialShell settings"
-# Phase A preserved the live file before converging, because the 8 Sep commit
-# removes it from the tree and it holds the whole desktop configuration.
 if [ -n "$DMS_PRESERVED" ] && [ -f "$DMS_PRESERVED" ]; then
     mkdir -p "$(dirname "$LIVE_DMS")"
     cp "$DMS_PRESERVED" "$LIVE_DMS"
@@ -334,9 +285,6 @@ case "$seed_out" in
 esac
 
 section "Greeter"
-# Needs sudo, rewrites the greetd config twice and leaves two backups in /etc on
-# every run, so it fires only when the run actually changed something. It also
-# needs a session: over SSH there is no tty for the sudo prompt.
 [ "$(git -C "$DOTFILES_DIR" rev-parse HEAD 2>/dev/null || echo none)" = "$HEAD_BEFORE" ] || CHANGED=yes
 if [ "$CHANGED" = no ] && [ "$FORCE_GREETER" = no ]; then
     log "nothing changed - skipping the greeter sync (force it with --greeter)"
@@ -378,12 +326,6 @@ else
 fi
 
 section "Google Drive mount"
-# Opt-in, because staff machines mount the S6C Drive and student machines never
-# will: with no gdrive_s6c remote this is a one-line skip. --drive runs the
-# interactive first-time setup. Otherwise the unit is regenerated from
-# lib/rclone.sh and the mount restarted only when the text differs. Until
-# 24 Sep 2026 nothing converged the generated unit, so the 19 Sep cache-mode
-# change never reached ubuntu-craig-office and its session starts took minutes.
 if [ "$DRIVE" = yes ]; then
     rclone_setup_drive
 else
@@ -397,8 +339,6 @@ left="$(find "$HOME" "$HOME/.config" "$HOME/.local/bin" -maxdepth 1 -xtype l -ln
 [ -e "$HOME/install_programs" ] && warn "$HOME/install_programs still exists" || log "$HOME/install_programs gone"
 ls -d "$HOME"/.config/*.pre-stow.bak "$HOME"/.*.pre-stow.bak 2>/dev/null | sed 's/^/moved aside: /' || true
 
-# The stamp is what makes "is this machine on the latest build?" answerable. Its
-# absence is why 18WessexUbuntu sat 7 commits behind unnoticed until 19 Sep 2026.
 mkdir -p "$STATE_DIR"
 {
     echo "commit=$(git -C "$DOTFILES_DIR" rev-parse HEAD 2>/dev/null || echo unknown)"
@@ -420,11 +360,6 @@ if [ "$PRESERVED_COUNT" -gt 0 ]; then
 fi
 log "done. Open a new terminal to pick up the shell changes."
 
-# A fresh build always needs one, to reach niri at all. An update needs one only
-# if something boot-time changed: apt writes /run/reboot-required for kernels and
-# drivers, and the installer now touches it for our own initramfs and grub work.
-# Never prompt without a terminal to ask at -- the autoinstall route and every SSH
-# run would hang on it.
 section "Reboot"
 if [ "$MODE" = install ]; then
     REBOOT_WHY="the build is not finished until this machine reboots into niri"
@@ -447,16 +382,10 @@ else
     echo ""
     echo "  REBOOT REQUIRED - $REBOOT_WHY."
     echo ""
-    # Default yes on a fresh build (nothing is in progress to lose), no on an
-    # update (the student may be mid-lesson). Timeout answers for an unattended
-    # terminal rather than waiting for ever.
     if [ "$MODE" = install ]; then prompt="Reboot now? [Y/n] "; default=y
     else                           prompt="Reboot now? [y/N] "; default=n; fi
     ans=""; rc=0
     read -r -t 60 -p "  $prompt" ans || rc=$?
-    # Pressing Enter accepts the default (rc 0, empty answer). A timeout (rc>128)
-    # or a closed stdin (rc 1) is not an answer -- nobody is there, so never
-    # reboot a machine on their behalf.
     if [ "$rc" -ne 0 ]; then
         echo ""
         warn "no answer - not rebooting. Do it before using the machine."

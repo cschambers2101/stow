@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Make suspend/resume survive Realtek rtw89 wifi and a live rclone FUSE mount. Never fails the build.
-# Usage: bash setup-suspend.sh [--force-rtw89] [--force-rclone] [--status]
-
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S6C_NO_STRICT=1
 # shellcheck source=lib/common.sh
@@ -14,17 +11,23 @@ HOOK_WRONG=/etc/systemd/system-sleep/rtw89-reload
 UNIT_DST=/etc/systemd/system/rclone-sleep.service
 RCLONE_UNIT="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/rclone-mount.service"
 
+usage() {
+    cat <<'EOF'
+Make suspend/resume survive Realtek rtw89 wifi and a live rclone FUSE mount. Never fails the build.
+Usage: bash setup-suspend.sh [--force-rtw89] [--force-rclone] [--status]
+EOF
+}
+
 FORCE_RTW89=no; FORCE_RCLONE=no; STATUS_ONLY=no
 for a in "$@"; do
     case "$a" in
         --force-rtw89)  FORCE_RTW89=yes ;;
         --force-rclone) FORCE_RCLONE=yes ;;
         --status)       STATUS_ONLY=yes ;;
-        -h|--help) sed -n '2,3p' "$0"; exit 0 ;;
+        -h|--help) usage; exit 0 ;;
         *) echo "unknown option: $a" >&2; exit 0 ;;
     esac
 done
-
 
 has_rclone_mount() {
     [ -f "$RCLONE_UNIT" ] && return 0

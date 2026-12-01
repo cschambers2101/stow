@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Build a CIDATA volume for unattended Ubuntu installs: make-cidata.sh /dev/sdX (ERASES IT) | cidata.img
-
 set -euo pipefail
 
 TARGET="${1:-}"

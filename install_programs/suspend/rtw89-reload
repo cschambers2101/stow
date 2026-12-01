@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# systemd sleep hook: unload rtw89 before sleep, reload after resume. Installed by setup-suspend.sh
-# to /usr/lib/systemd/system-sleep/rtw89-reload. Always exits 0.
-
 TAG="rtw89-reload"
 STATE="/run/rtw89-reload.modules"
 

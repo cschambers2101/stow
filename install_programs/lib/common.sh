@@ -17,16 +17,11 @@ OAKFORD_SHA256="70:0D:4D:BA:40:46:29:25:31:7F:9E:C3:33:D5:D7:52:D4:C6:B5:C9:A1:B
 S6C_SSID="S6C"
 S6C_PSK_DEFAULT='!BY0D!S6C'
 NVM_VERSION="v0.40.3"
-# Ubuntu 26.04 ships rclone 1.60.1 (2022). Checksums from downloads.rclone.org/v<version>/SHA256SUMS.
 RCLONE_VERSION="1.75.1"
 RCLONE_DEB_SHA256_amd64="09c9f7606ed9e31eecc1eec26a89992cf2931a8d2d1a5f0ae2bb1c11630ffb15"
 RCLONE_DEB_SHA256_arm64="773f3a76615f91f7d4654183a537afddce3343c8d99ac1d74984f060f2ade2d9"
 NVM_HOME="$HOME/.nvm"
 YTDLP_URL="https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
-# Dank Linux became Dux Labs in DMS 2.1 (Nov 2026): the PPAs moved owner and four
-# packages were renamed. The old names survive as transitional packages that never
-# upgrade, so every list below uses the new names. Pairs are old:new, taken from
-# renamedPackages in duxlabs-dev/dux-shell core/internal/distros/base.go.
 GREETER_PPA="ppa:duxlabs/dux-repo"
 DUX_PPA_OWNER="duxlabs"
 LEGACY_DANK_PPA_OWNER="avengemedia"
@@ -45,9 +40,6 @@ YAZI_KEY_URL="https://yazi-rs.github.io/builds/yazi-keyring.gpg"
 YAZI_KEYRING="/usr/share/keyrings/yazi-keyring.gpg"
 YAZI_SOURCE="/etc/apt/sources.list.d/yazi.list"
 YAZI_REPO_LINE="deb [arch=amd64 signed-by=$YAZI_KEYRING] https://yazi-rs.github.io/builds/ stable main"
-# Ubuntu 26.04 ships gh 2.46.0 (early 2024), whose 'gh pr edit' fails on every
-# repository since GitHub retired Projects (classic). GitHub's own repo is current.
-# The fingerprint is the signing key published in docs/install_linux.md of cli/cli.
 GH_KEY_URL="https://cli.github.com/packages/githubcli-archive-keyring.gpg"
 GH_KEY_FPR="7F38BBB59D064DBCB3D84D725612B36462313325"
 GH_KEYRING="/etc/apt/keyrings/githubcli-archive-keyring.gpg"
@@ -144,11 +136,6 @@ sudo_keepalive() {
     add_cleanup "kill $! 2>/dev/null"
 }
 
-# The lists lock is not covered by the DPkg::Lock::Timeout s01 installs -- that
-# governs the dpkg locks, and apt has no equivalent for /var/lib/apt/lists/lock.
-# apt-daily.timer firing mid-build is enough to lose it (dell-ubuntu, 22 Sep 2026),
-# and apt-get gives up instantly, so retry. Always returns 0: callers run under
-# `set -e` and a stale index is a warning, not a reason to stop the build.
 apt_update() {
     local attempt rc out
     out="$(mktemp)"
@@ -171,9 +158,6 @@ apt_update() {
 apt_install() { sudo apt-get install -y "$@"; }
 apt_install_soft() { sudo apt-get install -y "$@" || warn "could not install: $*"; }
 
-# Adds GitHub's apt repository for gh. Returns 1, writing nothing, when the key
-# cannot be fetched or is not the pinned one, so the build carries on with gh
-# from Ubuntu's archive. The caller runs apt_update afterwards.
 gh_apt_source() {
     local key
     key="$(mktemp)"
@@ -196,11 +180,6 @@ gh_apt_source() {
 
 dux_ppa_present() { grep -rqsF "/$DUX_PPA_OWNER/$1/ubuntu" /etc/apt/sources.list.d/; }
 
-# Move the Dank Linux PPAs to their Dux Labs successors, as `dms migrate dux` does,
-# without its package swap (section 5B decides what is safe to install live). The old
-# sources go only once every successor is in, so a Launchpad outage leaves a machine
-# on the old PPAs rather than on none. A machine whose old sources were removed by
-# hand still gets the successors while dms is installed. Caller runs apt_update.
 dux_ppa_migrate() {
     local project ppa
     local -a legacy=() successors=() sources=()
@@ -245,14 +224,6 @@ write_root_file() {
     sudo chmod "$mode" "$path"
 }
 
-# Does this machine's SSH key authenticate to GitHub?
-#
-# The output is captured rather than piped, deliberately. `ssh -T git@github.com`
-# exits 1 even on success ("does not provide shell access"), and this file sets
-# pipefail, so `ssh ... | grep -q` would report failure on a perfectly good key.
-# bootstrap.sh carries its own copy of this test because it is piped to bash
-# before this repo exists; it survives on `set -e` without pipefail. Keep the
-# two in step.
 github_ssh_works() {
     local out
     out="$(ssh -T -o BatchMode=yes -o ConnectTimeout=5 \
@@ -261,8 +232,6 @@ github_ssh_works() {
     return 1
 }
 
-# Move origin between the SSH and HTTPS forms, keeping owner/repo as they are.
-# Anything that is not a github.com remote is left untouched.
 set_origin_protocol() {
     local want="$1" dir="$2" url path new
     url="$(git -C "$dir" remote get-url origin 2>/dev/null)" || return 1
@@ -312,10 +281,6 @@ print(f"   {key} set to {value}")
 PYEOF
 }
 
-# Merge a seed file's keys into a live JSON config, adding only keys the live
-# file does not already have. Used for DankMaterialShell's settings.json, which
-# DMS owns and rewrites: the fleet keys ship in the seed, DMS keeps everything
-# else, and a value a user has already changed is never clobbered.
 json_seed_defaults() {
     local seed="$1" file="$2"
     [ -f "$seed" ] || { echo "   seed $seed missing - skipped"; return 1; }
@@ -347,25 +312,6 @@ print(f"   seeded {len(added)} key(s): {', '.join(added)}")
 PYEOF
 }
 
-# Seed the S6C keys into DankMaterialShell, by whichever route is safe.
-#
-# Writing settings.json directly is only correct when DMS is NOT running. DMS
-# holds its settings in memory, offers no ipc "reload", and rewrites the file
-# atomically on every save -- so a key written to the file underneath a live DMS
-# is invisible until it restarts AND liable to be erased by the next save, which
-# writes DMS's in-memory state. That save happens often: dank-lock.sh sets
-# lockScreenWallpaperPath on every screen lock. So when DMS is up, go through
-# ipc, which updates the live state and lets DMS persist it itself.
-#
-# Same semantics either route: fill gaps, never override. A key DMS reports as
-# explicitly set (`settings dump`) is a deliberate choice -- by the user or by
-# DMS -- and is left alone. Only unset keys are candidates.
-#
-# Of those candidates, one further filter. DMS persists only what differs from
-# its defaults, so a seeded key whose value equals a DMS default never appears
-# in the dump and would be re-sent on every run. Checking the effective value
-# from `settings get` skips those. Objects compare as a subset, because DMS adds
-# sub-keys of its own -- cursorSettings.dwl -- which is not a real difference.
 seed_dms_settings() {
     local seed="$1" file="$2" key val live tmp dump ok=0 bad=0 failed=""
     [ -f "$seed" ] || { echo "   seed $seed missing - skipped"; return 1; }
@@ -402,7 +348,7 @@ def parse(raw):
     try:
         return json.loads(raw)
     except ValueError:
-        return raw          # `get` returns bare strings unquoted
+        return raw
 
 def satisfied(want, got):
     """Is `want` already reflected in `got`? Objects compare as a subset."""
@@ -416,7 +362,6 @@ seed_path, live_path, file_path, dump_path = sys.argv[1:5]
 with open(seed_path) as fh:
     seed = json.load(fh)
 
-# What DMS reports as explicitly set. Falls back to the file if dump is unusable.
 try:
     with open(dump_path) as fh:
         explicit = json.load(fh)
@@ -438,9 +383,9 @@ with open(live_path) as fh:
         effective[k] = parse(raw)
 
 for k, v in seed.items():
-    if k in explicit:                       # deliberate choice - leave alone
+    if k in explicit:
         continue
-    if satisfied(v, effective.get(k)):      # already effectively correct
+    if satisfied(v, effective.get(k)):
         continue
     print(f"{k}\t{v if isinstance(v, str) else json.dumps(v, separators=(',', ':'))}")
 PYEOF
@@ -600,12 +545,6 @@ secure_boot_state() {
     printf '%s' "$state"
 }
 
-# True if the platform advertises Low Power S0 Idle (Modern Standby). Such
-# machines often still list S3/deep in /sys/power/mem_sleep but cannot resume from
-# it, so deep must never be forced on them - s2idle is what the vendor validates.
-# Keys on the ACPI LPS0 device PNP0D80, which Modern Standby firmware must expose,
-# with the kernel's own "Low-power S0 idle used by default" line as a second
-# source. Neither present means traditional S3, preserving the force-deep path.
 platform_low_power_s0() {
     compgen -G '/sys/bus/acpi/devices/PNP0D80:*' >/dev/null 2>&1 && return 0
     journalctl -k -b 0 2>/dev/null | grep -qiF 'Low-power S0 idle used by default' && return 0

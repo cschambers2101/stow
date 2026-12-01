@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
-# Run installer section 5b (DMS package currency) on each named machine over ssh.
-#
-#   fleet-dms-currency.sh [--dry-run] HOST [HOST...]
-#
-# One `ssh -t` per host, so each prompts once for its own sudo password. The host
-# pulls its own ~/.dotfiles first so the section exists there.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$HERE/lib/common.sh"
+
+usage() {
+    cat <<'EOF'
+Run installer section 5b (DMS package currency) on each named machine over ssh.
+
+  fleet-dms-currency.sh [--dry-run] HOST [HOST...]
+EOF
+}
 
 DRYRUN=no
 HOSTS=()
 for arg in "$@"; do
     case "$arg" in
         --dry-run) DRYRUN=yes ;;
-        -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+        -h|--help) usage; exit 0 ;;
         -*) die "unknown option: $arg" ;;
         *) HOSTS+=("$arg") ;;
     esac
