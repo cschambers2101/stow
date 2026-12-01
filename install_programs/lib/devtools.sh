@@ -9,7 +9,12 @@ install_yt_dlp() {
 }
 
 install_yt_dlp_timer() {
-    write_root_file /etc/systemd/system/yt-dlp-update.service <<'UNIT'
+    local unit_dir="${S6C_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
+    if [ ! -d "${S6C_SYSTEMD_RUN_DIR:-/run/systemd/system}" ]; then
+        log "systemd is not running - skipping yt-dlp update timer."
+        return 0
+    fi
+    write_root_file "$unit_dir/yt-dlp-update.service" <<'UNIT'
 [Unit]
 Description=Update yt-dlp to the latest release
 Documentation=https://github.com/yt-dlp/yt-dlp
@@ -21,7 +26,7 @@ Type=oneshot
 ExecStart=/usr/local/bin/yt-dlp -U
 SuccessExitStatus=0 1
 UNIT
-    write_root_file /etc/systemd/system/yt-dlp-update.timer <<'UNIT'
+    write_root_file "$unit_dir/yt-dlp-update.timer" <<'UNIT'
 [Unit]
 Description=Daily yt-dlp update
 
@@ -36,6 +41,25 @@ UNIT
     sudo systemctl daemon-reload
     sudo systemctl enable yt-dlp-update.timer
     sudo systemctl restart yt-dlp-update.timer
+}
+
+install_yazi() {
+    local arch key
+    arch="$(dpkg --print-architecture)"
+    if [ "$arch" != amd64 ]; then
+        warn "Yazi apt repository is amd64-only (host is $arch) - yazi not installed."
+        return 0
+    fi
+    key="$(mktemp)"
+    add_cleanup "rm -f '$key'"
+    if wget -q -O "$key" "$YAZI_KEY_URL" && [ -s "$key" ]; then
+        sudo install -D -m 0644 "$key" "$YAZI_KEYRING"
+        echo "$YAZI_REPO_LINE" | write_root_file "$YAZI_SOURCE"
+        apt_update
+        apt_install_soft yazi
+    else
+        warn "could not fetch the Yazi signing key - yazi not installed."
+    fi
 }
 
 install_tpm() {

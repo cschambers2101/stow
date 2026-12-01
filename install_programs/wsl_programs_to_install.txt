@@ -1,0 +1,56 @@
+# =================================================================
+# PACKAGE LIST — WSL TERMINAL SESSION (Ubuntu)
+# Consumed by install_wsl.sh via apt_install_list.
+# Blank lines and # comments are stripped before install.
+#
+# NOT listed here (installed separately by the script):
+#   - yazi -> not in the Ubuntu archive; the Yazi project's apt repo
+#   - node -> installed via nvm (lib/node.sh)
+#   - yt-dlp, tpm, claude -> lib/devtools.sh
+# =================================================================
+
+# --- core / dev ---
+bash-completion
+btop
+build-essential
+curl
+dotnet-sdk-10.0
+fastfetch
+fzf
+git
+gh
+jq
+nala
+openssh-client
+pandoc
+python3-libtmux
+python3-pip
+python3-psutil
+python3-venv
+ripgrep
+shellcheck
+starship
+stow
+tmux
+vim
+weasyprint
+wget
+
+# --- archives & utilities ---
+7zip
+7zip-rar
+unzip
+zip
+xz-utils
+secure-delete
+
+# --- yazi / terminal helpers ---
+fd-find
+zoxide
+poppler-utils
+chafa
+
+# --- media cli (ytmusic / yazi previews) ---
+ffmpeg
+atomicparsley
+imagemagick

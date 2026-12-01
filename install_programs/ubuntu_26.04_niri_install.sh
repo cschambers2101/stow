@@ -509,13 +509,7 @@ s06_packages() {
 }
 
 s06a_file_managers() {
-    if wget -q -O - "$YAZI_KEY_URL" | sudo tee "$YAZI_KEYRING" >/dev/null && [ -s "$YAZI_KEYRING" ]; then
-        echo "$YAZI_REPO_LINE" | write_root_file /etc/apt/sources.list.d/yazi.list
-        apt_update
-        apt_install_soft yazi
-    else
-        warn "could not fetch the Yazi signing key - yazi not installed."
-    fi
+    install_yazi
 
     if pkg_installed pcmanfm; then
         sudo apt-get purge -y --autoremove pcmanfm || warn "could not remove pcmanfm."

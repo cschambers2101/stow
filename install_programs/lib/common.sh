@@ -9,6 +9,7 @@ S6C_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="$(dirname "$S6C_LIB_DIR")"
 DOTFILES_DIR="$(dirname "$INSTALL_DIR")"
 PKG_LIST="$INSTALL_DIR/niri_programs_to_install.txt"
+WSL_PKG_LIST="$INSTALL_DIR/wsl_programs_to_install.txt"
 
 OAKFORD_CA_URL="https://oakfordhelp.co.uk/oakford.crt"
 OAKFORD_CA_PATH="/usr/local/share/ca-certificates/oakford.crt"
@@ -42,6 +43,7 @@ CHROME_KEYRING="/usr/share/keyrings/google-chrome-keyring.gpg"
 CHROME_REPO_LINE="deb [arch=amd64 signed-by=$CHROME_KEYRING] http://dl.google.com/linux/chrome/deb/ stable main"
 YAZI_KEY_URL="https://yazi-rs.github.io/builds/yazi-keyring.gpg"
 YAZI_KEYRING="/usr/share/keyrings/yazi-keyring.gpg"
+YAZI_SOURCE="/etc/apt/sources.list.d/yazi.list"
 YAZI_REPO_LINE="deb [arch=amd64 signed-by=$YAZI_KEYRING] https://yazi-rs.github.io/builds/ stable main"
 # Ubuntu 26.04 ships gh 2.46.0 (early 2024), whose 'gh pr edit' fails on every
 # repository since GitHub retired Projects (classic). GitHub's own repo is current.
